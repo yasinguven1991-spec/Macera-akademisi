@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Macera Akademisi</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:linear-gradient(135deg,#43358b,#9b7ce5);font-family:Arial,sans-serif;text-align:center;color:white;min-height:100vh}
+main{max-width:500px;margin:auto}
+.card{background:white;color:#392d65;border-radius:25px;padding:20px;margin:15px 0}
+button{border:0;border-radius:15px;padding:16px;margin:5px;background:#ffdc75;color:#392d65;font-size:17px;font-weight:bold;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.95)}
+button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.world{min-height:120px;background:#e9e1ff}
+.emoji{font-size:55px}
+.maze{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:20px auto;max-width:340px}
+.cell{aspect-ratio:1;background:#def2d2;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:27px}
+.wall{background:#50844c}
+.controls{display:grid;grid-template-columns:repeat(3,65px);justify-content:center}
+.controls button{font-size:24px;padding:12px}
+.selected{background:#a9e8b2}
+#msg{padding:12px;background:#f0eaff;border-radius:12px;min-height:45px;line-height:1.5}
+progress{width:95%;height:18px;accent-color:#ffda65}
+p{line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+<h2>🧭 Macera Akademisi</h2>
+<div id="score"></div>
+<progress id="progress" max="12" value="0"></progress>
+<div id="app"></div>
+</main>
+<script>
+const app=document.getElementById("app");
+let done=[];
+try{done=JSON.parse(localStorage.getItem("macera")||"[]")}catch(e){}
+let n=0,sel=[],r=0,c=0,keys=[],won=false;
+const worlds=[
+["🌳","Gizemli Orman"],
+["🏝️","Hazine Adası"],
+["🏰","Sihirli Kale"],
+["🚀","Uzay İstasyonu"]
+];
+const levels=[
+{t:"maze",name:"Kayıp Anahtar",q:"Anahtarı bul ve hazineye ulaş!",map:["S..#.","##.#.","..K..",".###.","....G"],hint:"Önce sağa, sonra aşağıya ilerle."},
+{t:"maze",name:"Gizli Geçit",q:"Anahtarı al ve çıkışı bul!",map:["S.#..",".#..K","...#.","##.#.","....G"],hint:"Önce aşağıya git. Geri dönmekten korkma."},
+{t:"maze",name:"İki Anahtar",q:"İki anahtarı da topla!",map:["S...K",".###.","..#..","K.#.#","....G"],hint:"Önce üstteki anahtarı al."},
+{t:"pack",name:"Kamp Çantası",q:"Tam 5 kilo eşya seç. Su mutlaka olmalı.",items:["💧 Su","🍎 Elma","🔦 Fener","🧸 Oyuncak"],weights:[2,1,3,4],target:5,req:[0],hint:"Su 2 kilo. Geriye 3 kilo kaldı."},
+{t:"pack",name:"Kurtarma Görevi",q:"Tam 7 kilo seç. İp ve fener zorunlu.",items:["🪢 İp","🔦 Fener","🥪 Sandviç","⚽ Top","🍎 Elma"],weights:[3,2,2,4,1],target:7,req:[0,1],hint:"İp ve fener toplam 5 kilo."},
+{t:"pack",name:"Hazine Seferi",q:"Tam 9 kilo seç. Harita ve su zorunlu.",items:["🗺️ Harita","💧 Su","🧰 Alet","🍞 Ekmek","🔦 Fener","🧸 Oyuncak"],weights:[1,3,5,2,4,6],target:9,req:[0,1],hint:"Harita ve su toplam 4 kilo."},
+{t:"order",name:"Sihirli Bahçe",q:"Çiçek yetiştirmek için doğru sırayı oluştur.",items:["🌱 Tohumu ek","🌻 Çiçek açsın","🕳️ Toprağı kaz","💧 Sula"],ans:[2,0,3,1],hint:"Önce toprağı hazırla."},
+{t:"order",name:"Kraliçenin Mektubu",q:"Mektubu göndermek için işleri sırala.",items:["📮 Postaya ver","✍️ Mektubu yaz","📩 Zarfı kapat","📄 Zarfa koy"],ans:[1,3,2,0],hint:"Önce mektubu yazmalısın."},
+{t:"order",name:"Kale Köprüsü",q:"Güvenli bir köprü yapmak için işleri sırala.",items:["🚶 Köprüden geç","🪵 Tahta topla","📐 Tasarla","🔨 Birleştir","🔍 Kontrol et"],ans:[2,1,3,4,0],hint:"Önce plan yap. Geçmeden önce kontrol et."},
+{t:"pattern",name:"Uzay Kapısı",q:"Sıradaki sembol hangisi?",pattern:"🌙 ⭐ 🌙 ⭐ 🌙 ❓",items:["🪐","⭐","☀️","🌙"],ans:1,hint:"Ay ve yıldız sırayla geliyor."},
+{t:"pattern",name:"Robot Fabrikası",q:"Eksik sembolü bul!",pattern:"🤖 👾 👾 🤖 👾 ❓",items:["🤖","🚀","👾","🛸"],ans:2,hint:"Bir robot, iki uzaylı."},
+{t:"pattern",name:"Galaksi Şifresi",q:"Son şifreyi çöz!",pattern:"🔴 🔵 🟢 🔴 🔵 🟢 🔴 🔵 ❓",items:["🟡","🔴","🔵","🟢"],ans:3,hint:"Üç renk aynı sırayla tekrarlanıyor."}
+];
+function update(){
+document.getElementById("score").textContent="⭐ "+done.length+" / 12";
+document.getElementById("progress").value=done.length;
+}
+function home(){
+update();
+app.innerHTML='<div class="card"><div class="emoji">🧭</div><h2>Hoş geldin Defne!</h2><p>Macera dünyalarını keşfet ve yıldızları topla!</p><div class="grid">'+worlds.map((w,i)=>`<button class="world" onclick="world(${i})"><span style="font-size:40px">${w[0]}</span><br>${w[1]}<br>${done.filter(x=>Math.floor(x/3)===i).length}/3 ⭐</button>`).join("")+'</div>'+(done.length===12?'<h2>🏆 Macera Ustası!</h2>':'')+'</div>';
+}
+function world(i){
+app.innerHTML=`<div class="card"><div class="emoji">${worlds[i][0]}</div><h2>${worlds[i][1]}</h2>`+levels.slice(i*3,i*3+3).map((l,j)=>`<button style="width:95%" onclick="start(${i*3+j})">${done.includes(i*3+j)?"⭐":"🔎"} ${l.name}</button>`).join("")+'<br><button onclick="home()">🏠 Ana Menü</button></div>';
+}
+function start(i){
+n=i;sel=[];keys=[];r=0;c=0;won=false;render();
+}
+function render(){
+let l=levels[n],html=`<div class="card"><h2>${l.name}</h2><p>${l.q}</p>`;
+if(l.t==="maze"){
+html+='<div class="maze">';
+l.map.forEach((row,y)=>[...row].forEach((v,x)=>{
+let icon=y===r&&x===c?"🧒":v==="#"?"🌳":v==="G"?"🎁":v==="K"&&!keys.includes(y*5+x)?"🔑":"";
+html+=`<div class="cell ${v==="#"?"wall":""}">${icon}</div>`;
+}));
+html+='</div><div class="controls"><span></span><button onclick="move(-1,0)">⬆️</button><span></span><button onclick="move(0,-1)">⬅️</button><button onclick="move(1,0)">⬇️</button><button onclick="move(0,1)">➡️</button></div>';
+}else if(l.t==="pack"){
+let sum=sel.reduce((a,b)=>a+l.weights[b],0);
+html+=`<h3>🎒 ${sum} / ${l.target} kg</h3><div class="grid">`+l.items.map((v,i)=>`<button class="${sel.includes(i)?"selected":""}" onclick="pick(${i})">${v}<br>${l.weights[i]} kg</button>`).join("")+'</div><button onclick="check()">Kontrol et</button>';
+}else if(l.t==="order"){
+html+='<p>'+ (sel.length?sel.map((i,j)=>(j+1)+". "+l.items[i]).join("<br>"):"Henüz seçim yapmadın.")+'</p>';
+html+=l.items.map((v,i)=>`<button ${sel.includes(i)?"disabled":""} onclick="pick(${i})">${v}</button>`).join("")+'<br><button onclick="sel=[];render()">↩️ Baştan</button><button onclick="check()">Kontrol et</button>';
+}else{
+html+=`<h2 style="line-height:2">${l.pattern}</h2>`+l.items.map((v,i)=>`<button style="font-size:35px" onclick="pick(${i})">${v}</button>`).join("");
+}
+app.innerHTML=html+'<div id="msg">Haydi, başarabilirsin!</div><button onclick="hint()">💡 İpucu</button><button onclick="world(Math.floor(n/3))">↩️ Geri</button></div>';
+}
+function msg(t){document.getElementById("msg").textContent=t}
+function hint(){msg(levels[n].hint)}
+function move(y,x){
+if(won)return;
+let l=levels[n],a=r+y,b=c+x;
+if(a<0||a>4||b<0||b>4||l.map[a][b]==="#"){msg("Bu yol kapalı. Başka bir yol dene!");return}
+r=a;c=b;
+if(l.map[r][c]==="K"&&!keys.includes(r*5+c))keys.push(r*5+c);
+render();
+if(l.map[r][c]==="G"){
+let total=l.map.join("").split("K").length-1;
+if(keys.length===total)success();
+else msg("Sandığı açmak için tüm anahtarları bulmalısın!");
+}
+}
+function pick(i){
+let l=levels[n];
+if(won)return;
+if(l.t==="pattern"){
+if(i===l.ans)success();
+else msg("Bir daha düşün. Tekrar eden grubu bul!");
+return;
+}
+if(l.t==="pack"&&sel.includes(i))sel=sel.filter(x=>x!==i);
+else if(!sel.includes(i))sel.push(i);
+render();
+}
+function check(){
+let l=levels[n];
+if(l.t==="pack"){
+let sum=sel.reduce((a,b)=>a+l.weights[b],0);
+if(sum===l.target&&l.req.every(x=>sel.includes(x)))success();
+else msg("Ağırlığı ve zorunlu eşyaları tekrar kontrol et!");
+}else{
+if(JSON.stringify(sel)===JSON.stringify(l.ans))success();
+else msg("Sıralamayı tekrar düşün. Baştan deneyebilirsin!");
+}
+}
+function success(){
+if(won)return;
+won=true;
+if(!done.includes(n))done.push(n);
+try{localStorage.setItem("macera",JSON.stringify(done))}catch(e){}
+update();
+app.innerHTML=`<div class="card"><div class="emoji">🏆</div><h1>Harikasın Defne!</h1><h2>⭐ Görev tamamlandı!</h2><p>Düşündün, denedin ve başardın!</p>${n<11?'<button onclick="start(n+1)">Sonraki Macera ➡️</button>':'<h2>🎉 Maceranın sonuna ulaştın!</h2>'}<br><button onclick="home()">🏠 Ana Menü</button></div>`;
+}
+home();
+</script>
+</body>
+</html>
